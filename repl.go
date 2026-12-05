@@ -5,10 +5,15 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"net/http"
+	"io"
+	"encoding/json"
 )
 
 type replConfig struct {
 	commands map[string]cliCommand
+    next     *string
+    previous *string
 }
 
 func StartRepl(config *replConfig) {
@@ -54,6 +59,16 @@ func getCommands() map[string]cliCommand {
 			description: "Exit the Pokedex",
 			callback:    commandExit,
 		},
+		"map": {
+			name:		 "map",
+			description: "gets 20 area locations",
+			callback: 	 commandMap,
+		},
+		"mapb": {
+			name: 		 "map back",
+			description: "gets the previous 20 area locations",
+			callback: 	 commandMapB,
+		},
 	}
 }
 
@@ -71,9 +86,84 @@ func commandHelp(config *replConfig) error {
 	return nil
 }
 
+func commandMap(config *replConfig) error {
+	if config.next == nil {
+		return nil
+	}
+	res, err := http.Get(*config.next)
+	if err != nil {
+		fmt.Println(err)
+	}
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+
+	var locationResp LocationAreaResponse
+	err = json.Unmarshal(body, &locationResp)
+	if err != nil {
+		return err
+	}
+
+	// update next + previous from top level returned from API
+	config.next = locationResp.Next
+	config.previous = locationResp.Previous
+
+	// print results
+	for _, area := range locationResp.Results {
+		fmt.Println(area.Name)
+	}
+	return nil
+}
+
+func commandMapB(config *replConfig) error {
+	if config.previous == nil {
+		fmt.Println("you're on the first page")
+		return nil
+	}
+
+	res, err := http.Get(*config.previous)
+	if err != nil {
+		fmt.Println(err)
+	}
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+
+	var locationResp LocationAreaResponse
+	err = json.Unmarshal(body, &locationResp)
+	if err != nil {
+		return err
+	}
+
+	// update next + previous from top level returned from API
+	config.next = locationResp.Next
+	config.previous = locationResp.Previous
+
+	// print results
+	for _, area := range locationResp.Results {
+		fmt.Println(area.Name)
+	}
+	return nil
+}
+
 type cliCommand struct {
 	name        string
 	description string
 	callback    func(*replConfig) error
+}
+
+type LocationArea struct {
+    Name string `json:"name"`
+    URL  string `json:"url"`
+}
+
+type LocationAreaResponse struct {
+    Next     *string        `json:"next"`
+    Previous *string        `json:"previous"`
+    Results  []LocationArea `json:"results"`
 }
 
