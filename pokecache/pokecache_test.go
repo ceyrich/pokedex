@@ -1,9 +1,12 @@
 package pokecache
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestNew(t *testing.T) {
-	v := NewCache()
+	v := NewCache(30 * time.Second)
 	if v == nil {
 		t.Errorf("Nothing returned from NewCache")
 		t.Fail()
